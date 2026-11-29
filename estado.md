@@ -32,7 +32,7 @@
 ## Pendiente
 - [ ] Afinar los umbrales de la albahaca (30 % / 45 % / 85 %) con la planta real.
 - [ ] Probar la PWA instalada en el celular.
-- [ ] Actualizar `docs/documentacion-tecnica` (sin OLED, calibración 3115/1480, Telegram).
+- [x] Documentación técnica actualizada (2026-11-28).
 - [ ] Dejar la placa conectada el finde para sumar lecturas reales (soldar antes).
 - [ ] Rediseño visual: queda lo hecho; revisar si hace falta más.
 
