@@ -43,10 +43,12 @@ type Props = {
 export default function Historial({ lecturas, riegos, rango, onRango, ahora, cargando }: Props) {
   const i = RANGOS.findIndex((r) => r.id === rango);
   const horas = RANGOS[i].horas;
-  const desde = ahora - horas * 3600_000;
   const datos = lecturas.map((l) => ({ t: new Date(l.medido_en).getTime(), pct: porcentaje(l.crudo), crudo: l.crudo }));
   const ultimo = datos.at(-1);
   const valores = datos.map((d) => d.pct);
+  // Si hay menos datos que el rango elegido, el eje arranca en la primera lectura (mínimo 2 h) para no dejar el gráfico vacío.
+  const desde = Math.min(Math.max(ahora - horas * 3600_000, datos[0]?.t ?? 0), ahora - 2 * 3600_000);
+  const horasVisibles = (ahora - desde) / 3600_000;
   const marcas = Array.from({ length: 5 }, (_, k) => desde + ((ahora - desde) * k) / 4);
 
   return (
@@ -94,7 +96,7 @@ export default function Historial({ lecturas, riegos, rango, onRango, ahora, car
                 scale="time"
                 domain={[desde, ahora]}
                 ticks={marcas}
-                tickFormatter={(t: number) => etiquetaEje(t, horas)}
+                tickFormatter={(t: number) => etiquetaEje(t, horasVisibles)}
                 tick={{ fill: TINTA_3, fontSize: 12 }}
                 axisLine={false}
                 tickLine={false}

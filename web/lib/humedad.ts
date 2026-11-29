@@ -1,7 +1,7 @@
-// Calibración PROVISORIA del sensor: medir en aire (SECO) y en agua (MOJADO)
-// con la maceta definitiva y reemplazar estos dos valores (también en el firmware).
-export const SECO = 2800;
-export const MOJADO = 1300;
+// Calibración del sensor (2026-11-27): aire = SECO, sumergido hasta la línea = MOJADO.
+// Afinar con la tierra de la maceta; cambiar también en el firmware.
+export const SECO = 3115;
+export const MOJADO = 1480;
 
 // Albahaca: pide tierra siempre algo húmeda. Ajustar con la planta real.
 export const UMBRAL_REGAR = 30; // % por debajo del cual "le toca agua"

@@ -511,6 +511,23 @@ section[id] {
   margin-top: 2px;
 }
 
+/* ---------- Historial + riegos: lado a lado en pantallas anchas ---------- */
+.fila-historial {
+  display: grid;
+  gap: 16px;
+}
+@media (min-width: 1000px) {
+  .fila-historial {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  }
+  .fila-historial .lista-riegos .riego {
+    grid-template-columns: auto 1fr;
+  }
+  .fila-historial .riego-salto {
+    grid-column: 2;
+  }
+}
+
 /* ---------- Pronóstico ---------- */
 .pronostico {
   display: grid;

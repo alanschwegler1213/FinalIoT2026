@@ -149,8 +149,8 @@ export function ComoFunciona() {
         ))}
       </ol>
       <p className="tenue" style={{ marginBottom: 16 }}>
-        Si se corta el WiFi, la placa guarda las lecturas en memoria y las manda todas juntas cuando vuelve. La pantalla
-        OLED muestra la humedad y cuándo toca regar, sin necesidad del celular.
+        Si se corta el WiFi, la placa guarda las lecturas en memoria y las manda todas juntas cuando vuelve. Con el
+        botón de la placa se fuerza una lectura al instante.
       </p>
       <a className="enlace" href="https://github.com/alanschwegler1213/FinalIoT2026" target="_blank" rel="noreferrer">
         <BookOpen size={18} aria-hidden /> Ver el código en GitHub <ArrowRight size={16} aria-hidden />

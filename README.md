@@ -62,7 +62,7 @@ Asignación de pines prevista (a confirmar en las pruebas):
 | Pin | Uso |
 |---|---|
 | GPIO3 | Sensor de humedad (entrada analógica, ADC1) |
-| GPIO6 / GPIO7 | OLED (SDA / SCL) |
+| GPIO6 / GPIO10 | OLED (SDA / SCL) |
 | GPIO9 | Botón BOOT |
 
 ## 4. Funcionamiento

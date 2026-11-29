@@ -58,7 +58,7 @@ function useCuenta(objetivo: number) {
 }
 
 function frase(d: Datos, visual: Visual, ahora: number) {
-  if (visual === "regar") return <>La tierra está seca. <strong>Regala hoy</strong>.</>;
+  if (visual === "regar") return <>La tierra está seca. <strong>Regá hoy</strong>.</>;
   if (visual === "empapada") return <>Recién regada. Dejá que drene y <strong>no vuelvas a regar</strong> hasta que baje.</>;
   const prox = d.proximoRiego && d.proximoRiego !== "ya" ? plazo(d.proximoRiego, ahora) : null;
   if (visual === "secando")
@@ -377,16 +377,18 @@ export default function Panel({ children }: { children?: React.ReactNode }) {
           </>
         )}
 
-        <Historial
-          lecturas={lecturas}
-          riegos={d?.riegos ?? []}
-          rango={rango}
-          onRango={setRango}
-          ahora={ahora}
-          cargando={cargando}
-        />
+        <div className="fila-historial">
+          <Historial
+            lecturas={lecturas}
+            riegos={d?.riegos ?? []}
+            rango={rango}
+            onRango={setRango}
+            ahora={ahora}
+            cargando={cargando}
+          />
 
-        {d && <Riegos d={d} ahora={ahora} />}
+          {d && <Riegos d={d} ahora={ahora} />}
+        </div>
 
         {children}
 
