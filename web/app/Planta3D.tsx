@@ -8,12 +8,28 @@ import * as THREE from "three";
 // Albahaca procedural: las hojas se caen y amarillean a medida que baja la humedad.
 type Arrastre = { activo: boolean; x: number; dx: number; vel: number };
 
+const SECA = new THREE.Color("#8a6a36");
+const MUSTIA = new THREE.Color("#b3a845");
 const VERDE = new THREE.Color("#48ad55");
-const MUSTIA = new THREE.Color("#a8a347");
+const VERDE_RICO = new THREE.Color("#2a9a4c");
 const SUELO_Y = 0.52;
 
-/** 1 = planta feliz, 0 = muy seca. */
-const salud = (pct: number) => THREE.MathUtils.clamp((pct - 12) / 35, 0, 1);
+/** 1 = sin sed (≥ 48 %), 0 = marchita (≤ 8 %). */
+const sed = (pct: number) => THREE.MathUtils.clamp((pct - 8) / 40, 0, 1);
+/** 0 = justa (≤ 45 %), 1 = frondosa y brillante (≥ 85 %). */
+const vigor = (pct: number) => THREE.MathUtils.clamp((pct - 45) / 40, 0, 1);
+
+// Perfiles (radio, altura) de la maceta, el plato y la tierra, para tornearlos como una pieza real.
+const perfil = (pts: [number, number][]) => pts.map(([x, y]) => new THREE.Vector2(x, y));
+const PERFIL_MACETA = perfil([[0, 0.03], [0.52, 0.03], [0.6, 0.06], [0.72, 0.22], [0.84, 0.44], [0.9, 0.58], [0.99, 0.6], [1.02, 0.66], [0.99, 0.72], [0.9, 0.72], [0.86, 0.66]]);
+const PERFIL_PLATO = perfil([[0, -0.02], [0.95, -0.02], [1.18, 0.02], [1.25, 0.11], [1.2, 0.11], [1.12, 0.05], [0.95, 0.03], [0, 0.03]]);
+const PERFIL_TIERRA = perfil([[0, 0.7], [0.3, 0.69], [0.6, 0.665], [0.86, 0.64], [0.86, 0.6], [0, 0.6]]);
+const PIEDRITAS = Array.from({ length: 22 }, (_, i) => {
+  const fr = (x: number) => x - Math.floor(x);
+  const a = fr(i * 0.618034) * Math.PI * 2;
+  const r = 0.25 + fr(i * 0.754878) * 0.58;
+  return { x: Math.cos(a) * r, z: Math.sin(a) * r, tam: 0.025 + fr(i * 0.569840) * 0.03 };
+});
 
 function hojaGeometria() {
   const s = new THREE.Shape();
@@ -78,6 +94,20 @@ function Escena({ pct, quieto, arrastre }: { pct: number; quieto: boolean; arras
       }),
     [],
   );
+  const matTallo = useMemo(() => new THREE.MeshStandardMaterial({ color: "#4f8a3c", roughness: 0.7 }), []);
+  const matMaceta = useMemo(() => new THREE.MeshStandardMaterial({ color: "#c0673f", roughness: 0.85, side: THREE.DoubleSide }), []);
+  const matTierra = useMemo(() => new THREE.MeshStandardMaterial({ color: "#3a2a1d", roughness: 1 }), []);
+  const matAgua = useMemo(
+    () => new THREE.MeshStandardMaterial({
+        color: "#3f8fe8",
+        emissive: "#1d5fb4",
+        emissiveIntensity: 0.7,
+        roughness: 0.1,
+        transparent: true,
+        opacity: 0,
+      }),
+    [],
+  );
   const textura = useMemo(() => puntoBrillo(), []);
   const luciernagas = useMemo(() => {
     const n = 46;
@@ -95,19 +125,45 @@ function Escena({ pct, quieto, arrastre }: { pct: number; quieto: boolean; arras
   const planta = useRef<THREE.Group>(null);
   const brillos = useRef<THREE.Points>(null);
   const pivotes = useRef(new Map<THREE.Group, number>());
-  const actual = useRef(salud(pct));
+  const tallos = useRef(new Map<THREE.Group, { ix: number; iz: number }>());
+  const actual = useRef(pct);
   const giro = useRef(0.4);
 
   useFrame((estado, dt) => {
     const t = estado.clock.elapsedTime;
-    actual.current = THREE.MathUtils.damp(actual.current, salud(pct), 1.5, dt);
-    const s = actual.current;
-    material.color.copy(MUSTIA).lerp(VERDE, s);
+    actual.current = THREE.MathUtils.damp(actual.current, pct, 1.5, dt);
+    const p = actual.current;
+    const s = sed(p);
+    const v = vigor(p);
+
+    // Color de las hojas: marrón seco → amarillo mustio → verde → verde intenso y brillante.
+    if (s < 0.5) material.color.copy(SECA).lerp(MUSTIA, s * 2);
+    else material.color.copy(MUSTIA).lerp(VERDE, (s - 0.5) * 2);
+    material.color.lerp(VERDE_RICO, v * 0.85);
+    material.emissive.set("#2a210f").lerp(new THREE.Color("#0f3a18"), Math.min(1, s * 1.5));
+    material.roughness = THREE.MathUtils.lerp(0.75, 0.32, Math.max(s * 0.5, v));
+    matTallo.color.set("#7d7a3a").lerp(new THREE.Color("#4f8a3c"), s);
+
     for (const [g, base] of pivotes.current) {
-      // Feliz: hojas hacia arriba (~25°). Seca: colgando (~-55°).
-      const elev = THREE.MathUtils.lerp(-0.95, 0.42, s) + base;
-      g.rotation.x = Math.PI / 2 - elev + (quieto ? 0 : Math.sin(t * 1.3 + base * 20) * 0.04);
+      // Feliz: hojas hacia arriba y abiertas. Seca: colgando y más chicas, enrolladas.
+      const elev = THREE.MathUtils.lerp(-1.15, 0.42, s) + base + v * 0.1;
+      g.rotation.x = Math.PI / 2 - elev + (quieto ? 0 : Math.sin(t * 1.3 + base * 20) * 0.04 * (0.4 + s));
+      g.rotation.z = (1 - s) * 0.45 * (base > 0.17 ? -1 : 1);
+      g.scale.setScalar(THREE.MathUtils.lerp(0.8, 1, s) * (1 + v * 0.1));
     }
+    for (const [g, { ix, iz }] of tallos.current) {
+      // Los tallos se inclinan hacia afuera y se acortan cuando falta agua.
+      const k = 1 + (1 - s) * 1.6;
+      g.rotation.x = ix * k + (1 - s) * 0.16;
+      g.rotation.z = iz * k;
+      g.scale.y = THREE.MathUtils.lerp(0.88, 1, s);
+    }
+
+    // La tierra se oscurece y la maceta absorbe agua al regar; con riego abundante queda agua en el plato.
+    const mojado = THREE.MathUtils.clamp(p / 90, 0, 1);
+    matTierra.color.set("#8a6a47").lerp(new THREE.Color("#2a1c12"), mojado);
+    matMaceta.color.set("#d58a5a").lerp(new THREE.Color("#a9552f"), mojado);
+    matAgua.opacity = THREE.MathUtils.damp(matAgua.opacity, p >= 85 ? 0.6 : 0, 2, dt);
     const a = arrastre.current;
     if (a.activo) {
       giro.current += a.dx * 0.01;
@@ -131,6 +187,9 @@ function Escena({ pct, quieto, arrastre }: { pct: number; quieto: boolean; arras
   const registrar = (base: number) => (g: THREE.Group | null) => {
     if (g) pivotes.current.set(g, base);
   };
+  const registrarTallo = (ix: number, iz: number) => (g: THREE.Group | null) => {
+    if (g) tallos.current.set(g, { ix, iz });
+  };
 
   return (
     <>
@@ -140,29 +199,40 @@ function Escena({ pct, quieto, arrastre }: { pct: number; quieto: boolean; arras
       <directionalLight position={[-4, 2, -3]} intensity={0.6} color="#9fe0b8" />
 
       <group ref={planta} position={[0, -0.25, 0]}>
-        {/* Maceta de terracota con plato */}
-        <mesh position={[0, -0.04, 0]}>
-          <cylinderGeometry args={[0.98, 0.9, 0.1, 48]} />
-          <meshStandardMaterial color="#9c4f2e" roughness={0.8} />
+        {/* Maceta de terracota torneada, con plato, tierra y piedritas */}
+        <mesh material={matMaceta}>
+          <latheGeometry args={[PERFIL_MACETA, 64]} />
         </mesh>
-        <mesh position={[0, -0.04 + 0.32, 0]}>
-          <cylinderGeometry args={[0.88, 0.66, 0.62, 48]} />
-          <meshStandardMaterial color="#c0673f" roughness={0.85} />
+        <mesh position={[0, 0.66, 0]} rotation={[Math.PI / 2, 0, 0]}>
+          <torusGeometry args={[0.99, 0.04, 12, 64]} />
+          <meshStandardMaterial color="#b85e38" roughness={0.8} />
         </mesh>
-        <mesh position={[0, 0.5, 0]}>
-          <cylinderGeometry args={[0.98, 0.94, 0.2, 48]} />
-          <meshStandardMaterial color="#cc7348" roughness={0.8} />
+        <mesh>
+          <latheGeometry args={[PERFIL_PLATO, 64]} />
+          <meshStandardMaterial color="#9c4f2e" roughness={0.8} side={THREE.DoubleSide} />
         </mesh>
-        <mesh position={[0, SUELO_Y + 0.1, 0]}>
-          <cylinderGeometry args={[0.88, 0.88, 0.02, 48]} />
-          <meshStandardMaterial color="#3a2a1d" roughness={1} />
+        <mesh position={[0, 0.062, 0]} rotation={[-Math.PI / 2, 0, 0]} material={matAgua}>
+          <circleGeometry args={[1.12, 48]} />
         </mesh>
+        <mesh material={matTierra}>
+          <latheGeometry args={[PERFIL_TIERRA, 48]} />
+        </mesh>
+        {PIEDRITAS.map((p, i) => (
+          <mesh key={i} position={[p.x, 0.665 - Math.hypot(p.x, p.z) * 0.04, p.z]} scale={[1, 0.6, 1]}>
+            <sphereGeometry args={[p.tam, 8, 6]} />
+            <meshStandardMaterial color="#c9b79a" roughness={0.9} />
+          </mesh>
+        ))}
 
         {TALLOS.map((tallo, i) => (
-          <group key={i} position={[tallo.x, SUELO_Y + 0.07, tallo.z]} rotation={[tallo.ix, tallo.gira, tallo.iz]}>
-            <mesh position={[0, tallo.alto / 2, 0]}>
+          <group
+            key={i}
+            ref={registrarTallo(tallo.ix, tallo.iz)}
+            position={[tallo.x, SUELO_Y + 0.12, tallo.z]}
+            rotation={[tallo.ix, tallo.gira, tallo.iz]}
+          >
+            <mesh position={[0, tallo.alto / 2, 0]} material={matTallo}>
               <cylinderGeometry args={[0.03, 0.045, tallo.alto, 8]} />
-              <meshStandardMaterial color="#4f8a3c" roughness={0.7} />
             </mesh>
             {NUDOS.map((n, j) =>
               [0, Math.PI].map((lado) => (

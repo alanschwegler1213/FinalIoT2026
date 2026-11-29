@@ -1,6 +1,6 @@
 # Estado del proyecto
 
-Última actualización: 2026-11-18 (firmware probado en la placa; falta soldar)
+Última actualización: 2026-11-24 (placa soldada; sensor y OLED defectuosos, hay que reemplazarlos)
 
 ## Hecho
 - Repo `alanschwegler1213/FinalIoT2026` vinculado a esta carpeta; `main` tiene backend, web, firmware y docs.
@@ -13,15 +13,29 @@
 - arduino-cli 1.6.0 instalado (`C:\Program Files\Arduino CLI`). FQBN `esp32:esp32:esp32c3:CDCOnBoot=cdc`.
 - Incajob CLON está **pausado** para liberar cupo gratis (reactivar solo si hay cupo).
 
-## Bloqueo actual
-- **Los pines de la placa no están soldados**. En la protoboard el pin 3 (señal del sensor) hace contacto intermitente: con el sensor quieto en el aire lee entre 760 y 2650. No se puede calibrar así. Se probó apretar e inclinar la placa sin éxito. **Hace falta soldar** las 2 tiras de 8 pines (soldador prestado, taller o facultad).
-- Mientras tanto, desenchufar la placa: manda lecturas de ruido cada 15 min. Se borraron de la base el 2026-11-18.
+## Actualización 2026-11-27 (esto reemplaza lo de abajo sobre sensor y OLED defectuosos)
+- **La causa era el pin G de la placa**: no hacía contacto con la protoboard (y estuvo desoldado). Sin tierra firme, el sensor leía valores trabados y la OLED no prendía. El sensor no estaba roto.
+- G y 3.3 por la protoboard fallan: se soldaron cables directo a esos pines. El sensor quedó con negro (G) y rojo (3.3) soldados a la placa y amarillo (AOUT) en la protoboard, fila del GPIO3.
+- **Calibración medida**: seco (aire) 3115, agua hasta la línea 1480. Cargada en `web/lib/humedad.ts` y en el firmware. Con el WiFi prendido el sensor lee igual.
+- OLED: no se usa por ahora; puede que tampoco estuviera rota (su GND pasaba por el mismo pin G). El firmware sigue intentando usarla y sigue si no la encuentra.
+- El proyecto Supabase se había pausado solo (inactividad): reactivarlo en el panel si la web da error 500.
+- Base limpiada: se borraron los 672 datos de `prueba` y las lecturas falsas de `planta-1`.
+
+## Bloqueo anterior (2026-11-24, ya resuelto)
+- Placa soldada. Firmware real cargado: WiFi, NTP y POST 201 funcionan (hizo falta `WiFi.setTxPower(WIFI_POWER_8_5dBm)`: la antena de la SuperMini no conecta a potencia máxima).
+- **Sensor defectuoso**: clon v1.2 con chip NE555 detrás de un regulador 662K de 3,3 V; el NE555 necesita ≥4,5 V y no oscila. Lee ~2830 en aire, agua y mano (también con 5 V). Comprar uno con **TLC555** (funciona a 3,3 V).
+- **OLED defectuosa**: responde por I2C en 0x3C y acepta todos los comandos (incluido "todos los píxeles encendidos", 0xA5), pero el panel queda negro. Comprar otra.
+- El GPIO7 de la placa no hace contacto: SCL pasó al GPIO10.
+- Mientras tanto, desenchufar la placa: manda crudo≈4095 (0 %) cada 15 min.
+
+## Cableado actual (protoboard, USB hacia la fila 1; filas 3-10)
+- Sensor: negro h4 (G), rojo h3 (5 V; con un sensor TLC555 pasar a h5 = 3,3 V), amarillo h7 (GPIO3).
+- OLED: GND j4, VCC j3 (5 V), SDA a4 (GPIO6), SCL a8 (GPIO10).
 
 ## Pendiente
-- [ ] Soldar los pines de la placa.
-- [ ] Cablear sensor: G a GND, 3.3 a VCC, 3 a AOUT (guía: filas 4, 5 y 7 de la protoboard, columna h).
+- [ ] Reemplazar sensor (TLC555) y OLED.
 - [ ] Calibrar SECO/MOJADO con la maceta real (valores provisorios 2800/1300 en `web/lib/humedad.ts` Y en `firmware/humedad_wifi/humedad_wifi.ino`) y ajustar umbrales de la albahaca (30 %/45 %).
-- [ ] Conectar la OLED (SDA GPIO6, SCL GPIO7) y verificar que esos pines estén libres.
+- [ ] Borrar los datos simulados: `delete from public.lecturas where dispositivo = 'prueba'` (y las lecturas reales falsas del 2026-11-24).
 - [ ] Probar PWA instalada en el celular.
 - [ ] Rediseño visual de la web.
 - [ ] Documentación en `docs/` (diagramas, calibración, pruebas).

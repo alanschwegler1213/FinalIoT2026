@@ -15,12 +15,12 @@
 // ---- Pines (a confirmar en la placa) ----
 constexpr uint8_t PIN_SENSOR = 3;  // ADC1
 constexpr uint8_t PIN_SDA = 6;
-constexpr uint8_t PIN_SCL = 7;
+constexpr uint8_t PIN_SCL = 10;  // el GPIO7 de esta placa no hace contacto
 constexpr uint8_t PIN_BOTON = 9;   // BOOT, activo en bajo
 
 // ---- Calibración: MISMOS valores que web/lib/humedad.ts ----
-constexpr int SECO = 2800;
-constexpr int MOJADO = 1300;
+constexpr int SECO = 3115;    // aire
+constexpr int MOJADO = 1480;  // sumergido hasta la línea
 constexpr int UMBRAL_REGAR = 30;
 constexpr int UMBRAL_SECANDO = 45;
 
@@ -73,6 +73,7 @@ bool horaValida() { return time(nullptr) > 1700000000; }
 
 bool conectar() {
   WiFi.mode(WIFI_STA);
+  WiFi.setTxPower(WIFI_POWER_8_5dBm);  // la antena de la SuperMini no conecta a potencia máxima
   WiFi.begin(WIFI_SSID, WIFI_PASS);
   for (int i = 0; i < 30 && WiFi.status() != WL_CONNECTED; i++) { delay(500); esp_task_wdt_reset(); }
   wifiOk = WiFi.status() == WL_CONNECTED;
