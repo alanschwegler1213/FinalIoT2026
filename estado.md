@@ -1,46 +1,39 @@
 # Estado del proyecto
 
-Última actualización: 2026-11-24 (placa soldada; sensor y OLED defectuosos, hay que reemplazarlos)
+Última actualización: 2026-11-28 (sensor funcionando y calibrado, rediseño y avisos por Telegram en producción, presentación del grupo lista)
 
 ## Hecho
 - Repo `alanschwegler1213/FinalIoT2026` vinculado a esta carpeta; `main` tiene backend, web, firmware y docs.
 - Supabase `planta-monitor` (São Paulo). Tabla `lecturas` con RLS, índice único (dispositivo, medido_en), política de lectura anon y Realtime (migraciones 001 y 002).
-- Backend en `web/`: `POST /api/lecturas` (token Bearer, validación, duplicados ignorados, 5 min de tolerancia de reloj, responde textos para la OLED), `GET /api/lecturas?horas=`, `GET /api/estado`. Cálculo en `web/lib/estado.ts` y `web/lib/humedad.ts`.
-- Web en `web/app/Panel.tsx`: estado actual, gráfico 6 h/24 h/7 d/30 d, riegos detectados, ficha de la albahaca, Realtime, PWA instalable. Diseño provisorio.
-- **Desplegado en Vercel**: https://monitor-albahaca.vercel.app (proyecto `monitor-albahaca`; `vercel deploy --prod` desde `web/`; variables ya cargadas).
-- Firmware `firmware/humedad_wifi/`: mediana de 9 muestras, buffer en RTC_NOINIT (200 lecturas), NTP, HTTPS (raíces ISRG X1 y GTS R1), watchdog 120 s, OLED con 3 vistas, apagado 22-06, botón BOOT. `secrets.h` completo en la PC (fuera de git).
-- **Placa probada**: se conecta a WiFi (`ClaroFibra`, 2,4 GHz), sincroniza NTP y manda POST con 201 que llega a la web. Puerto COM6.
-- arduino-cli 1.6.0 instalado (`C:\Program Files\Arduino CLI`). FQBN `esp32:esp32:esp32c3:CDCOnBoot=cdc`.
-- Incajob CLON está **pausado** para liberar cupo gratis (reactivar solo si hay cupo).
+- Backend en `web/`: `POST /api/lecturas` (token Bearer, validación, duplicados ignorados, 5 min de tolerancia de reloj), `GET /api/lecturas?horas=`, `GET /api/estado`. Cálculo en `web/lib/estado.ts` y `web/lib/humedad.ts`.
+- Web en `web/app/`: panel con planta 3D que se pone más verde o más mustia según el % (`Planta3D.tsx`), gráfico Recharts 6 h/24 h/7 d/30 d, riegos detectados, tabla de lecturas, Realtime, PWA instalable.
+- **Avisos por Telegram** (`web/lib/telegram.ts`, usado en `POST /api/lecturas`): bot `@PlantaIncadeBot`. Avisa «Le toca agua» al cruzar el 30 % hacia abajo y «Riego detectado» con un salto de 15 puntos o más. Solo avisa cuando hay cambio, no en cada lectura. Probado con datos `prueba` (ya borrados).
+- **Desplegado en Vercel**: https://monitor-albahaca.vercel.app (proyecto `monitor-albahaca`). El push a `main` **no** despliega solo: hay que correr `npx vercel deploy --prod --yes` desde `web/`. Variables de producción: Supabase, `DEVICE_TOKEN`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`.
+- Firmware `firmware/humedad_wifi/`: mediana de 9 muestras, buffer en RTC_NOINIT (200 lecturas), NTP, HTTPS, watchdog 120 s, botón BOOT que fuerza una lectura y el envío. `WiFi.setTxPower(WIFI_POWER_8_5dBm)` es necesario (antena de la SuperMini). `secrets.h` en la PC, fuera de git. Puerto COM6.
+- **Sensor funcionando**: la causa de las fallas era el pin G, que no hacía contacto con la protoboard. Negro (G) y rojo (3.3) soldados directo a la placa; amarillo (AOUT) en la protoboard, fila del GPIO3. Calibración medida: aire 3115, agua hasta la línea 1480 (en `web/lib/humedad.ts` y en el firmware). El valor crudo son cuentas del ADC de 12 bits (0 a 4095).
+- OLED: no se incorporó. El firmware sigue intentando usarla (SCL en GPIO10) y sigue sin ella.
+- **Datos de práctica**: la base tiene 10 días de lecturas de `planta-1` cargadas con `web/scripts/datos-demo.mjs` (961 lecturas, riegos el 20, 23 y 26/11, termina en 44 %). Son de prueba, no mediciones reales. Para recargarlas: `node web/scripts/datos-demo.mjs` (o `--dry` para ver el resumen).
+- Documentación en `docs/`: `documentacion-tecnica` (docx y pdf, mencionan la OLED y umbrales viejos, falta actualizar), `presentacion-grupo.pptx` (21 diapositivas con quién explica qué y guion en las notas) y `capturas/` de escritorio.
+- Incajob CLON está **pausado** para liberar cupo gratis.
 
-## Actualización 2026-11-27 (esto reemplaza lo de abajo sobre sensor y OLED defectuosos)
-- **La causa era el pin G de la placa**: no hacía contacto con la protoboard (y estuvo desoldado). Sin tierra firme, el sensor leía valores trabados y la OLED no prendía. El sensor no estaba roto.
-- G y 3.3 por la protoboard fallan: se soldaron cables directo a esos pines. El sensor quedó con negro (G) y rojo (3.3) soldados a la placa y amarillo (AOUT) en la protoboard, fila del GPIO3.
-- **Calibración medida**: seco (aire) 3115, agua hasta la línea 1480. Cargada en `web/lib/humedad.ts` y en el firmware. Con el WiFi prendido el sensor lee igual.
-- OLED: no se usa por ahora; puede que tampoco estuviera rota (su GND pasaba por el mismo pin G). El firmware sigue intentando usarla y sigue si no la encuentra.
-- El proyecto Supabase se había pausado solo (inactividad): reactivarlo en el panel si la web da error 500.
-- Base limpiada: se borraron los 672 datos de `prueba` y las lecturas falsas de `planta-1`.
-
-## Bloqueo anterior (2026-11-24, ya resuelto)
-- Placa soldada. Firmware real cargado: WiFi, NTP y POST 201 funcionan (hizo falta `WiFi.setTxPower(WIFI_POWER_8_5dBm)`: la antena de la SuperMini no conecta a potencia máxima).
-- **Sensor defectuoso**: clon v1.2 con chip NE555 detrás de un regulador 662K de 3,3 V; el NE555 necesita ≥4,5 V y no oscila. Lee ~2830 en aire, agua y mano (también con 5 V). Comprar uno con **TLC555** (funciona a 3,3 V).
-- **OLED defectuosa**: responde por I2C en 0x3C y acepta todos los comandos (incluido "todos los píxeles encendidos", 0xA5), pero el panel queda negro. Comprar otra.
-- El GPIO7 de la placa no hace contacto: SCL pasó al GPIO10.
-- Mientras tanto, desenchufar la placa: manda crudo≈4095 (0 %) cada 15 min.
-
-## Cableado actual (protoboard, USB hacia la fila 1; filas 3-10)
-- Sensor: negro h4 (G), rojo h3 (5 V; con un sensor TLC555 pasar a h5 = 3,3 V), amarillo h7 (GPIO3).
-- OLED: GND j4, VCC j3 (5 V), SDA a4 (GPIO6), SCL a8 (GPIO10).
+## Para el día del examen
+1. Dejar la planta en «Le toca agua» (maceta seca; si hace falta, borrar de `planta-1` las lecturas posteriores al último riego falso o cargar lecturas que terminen por debajo del 30 %).
+2. Placa enchufada a un cargador (no necesita la PC) y con WiFi `ClaroFibra`.
+3. Web abierta en la compu y en el celular; Telegram abierto.
+4. Regar y apretar BOOT: en 20 a 30 s la web cambia sola y llega el aviso «Riego detectado».
+- Plan B si falla el WiFi del lugar: las capturas de la presentación.
 
 ## Pendiente
-- [ ] Reemplazar sensor (TLC555) y OLED.
-- [ ] Calibrar SECO/MOJADO con la maceta real (valores provisorios 2800/1300 en `web/lib/humedad.ts` Y en `firmware/humedad_wifi/humedad_wifi.ino`) y ajustar umbrales de la albahaca (30 %/45 %).
-- [ ] Borrar los datos simulados: `delete from public.lecturas where dispositivo = 'prueba'` (y las lecturas reales falsas del 2026-11-24).
-- [ ] Probar PWA instalada en el celular.
-- [ ] Rediseño visual de la web.
-- [ ] Documentación en `docs/` (diagramas, calibración, pruebas).
+- [ ] Afinar los umbrales de la albahaca (30 % / 45 % / 85 %) con la planta real.
+- [ ] Probar la PWA instalada en el celular.
+- [ ] Actualizar `docs/documentacion-tecnica` (sin OLED, calibración 3115/1480, Telegram).
+- [ ] Dejar la placa conectada el finde para sumar lecturas reales (soldar antes).
+- [ ] Rediseño visual: queda lo hecho; revisar si hace falta más.
 
 ## Notas
+- Supabase se pausa solo por inactividad (plan gratis): si la web da error 500, reactivar `planta-monitor` en el panel.
 - Cargar el firmware con BOOT apretado deja la placa esperando: después hay que desenchufar y volver a enchufar el USB sin tocar BOOT.
-- Mientras el botón BOOT esté apretado, el firmware no atiende el serial (espera a que se suelte).
-- Skills y hooks: no hacen falta por ahora.
+- Mientras el botón BOOT esté apretado, el firmware no atiende el serial.
+- El MCP de Supabase no ve `planta-monitor`; usar REST con `SUPABASE_SERVICE_ROLE_KEY` de `web/.env.local`.
+- Datos de prueba: usar `dispositivo = 'prueba'` y borrarlos al terminar.
+- Secretos (`web/.env.local`, `firmware/secrets.h`) fuera de git. Commits sin coautor de Claude.
