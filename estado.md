@@ -1,6 +1,6 @@
 # Estado del proyecto
 
-Última actualización: 2026-11-28 (sensor funcionando y calibrado, rediseño y avisos por Telegram en producción, presentación del grupo lista)
+Última actualización: 2026-11-28 (sensor calibrado, rediseño y Telegram en producción, plan: dejar «Le toca agua» el lunes o martes a la mañana)
 
 ## Hecho
 - Repo `alanschwegler1213/FinalIoT2026` vinculado a esta carpeta; `main` tiene backend, web, firmware y docs.
@@ -17,7 +17,13 @@
 - Incajob CLON está **pausado** para liberar cupo gratis.
 
 ## Para el día del examen
-1. Dejar la planta en «Le toca agua» (maceta seca; si hace falta, borrar de `planta-1` las lecturas posteriores al último riego falso o cargar lecturas que terminen por debajo del 30 %).
+**Plan acordado (2026-11-28): el lunes o martes por la mañana, antes del examen, dejar la plataforma en «Le toca agua».**
+- Lo más simple: con la placa enchufada y mandando lecturas reales, dejar el sensor en la maceta seca (o al aire). La primera lectura real queda por debajo del 30 %, la web pasa a «Le toca agua» y Telegram avisa.
+- Las lecturas reales se suman después de los 10 días de práctica (terminan el 29/11 a las 01:15 UTC, en 44 %), así que no hace falta borrar nada.
+- Hacerlo con tiempo: si la web pasa 45 min sin datos muestra el aviso de sensor caído, y la placa manda cada 15 min (BOOT fuerza una lectura ya).
+- Si no se logra bajar del 30 %, plan B: cargar lecturas que terminen por debajo del 30 % o borrar de `planta-1` las posteriores al último riego (REST con la clave de servicio).
+
+1. Dejar la planta en «Le toca agua» (ver arriba).
 2. Placa enchufada a un cargador (no necesita la PC) y con WiFi `ClaroFibra`.
 3. Web abierta en la compu y en el celular; Telegram abierto.
 4. Regar y apretar BOOT: en 20 a 30 s la web cambia sola y llega el aviso «Riego detectado».
