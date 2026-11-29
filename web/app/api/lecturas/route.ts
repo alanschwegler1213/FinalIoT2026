@@ -1,6 +1,8 @@
 import { timingSafeEqual } from "node:crypto";
 import { supabase } from "@/lib/supabase";
 import { calcularEstado } from "@/lib/estado";
+import { avisar } from "@/lib/telegram";
+import { porcentaje, UMBRAL_REGAR } from "@/lib/humedad";
 
 const MAX_LOTE = 50;
 const SIETE_DIAS = 7 * 24 * 3600;
@@ -13,6 +15,28 @@ function tokenValido(req: Request) {
     esperado.length === recibido.length &&
     timingSafeEqual(esperado, recibido)
   );
+}
+
+type Fila = { crudo: number; medido_en: string };
+
+/** Avisa por Telegram si la tierra pasó a "le toca agua" o si se detectó un riego. */
+async function avisarCambios(previa: Fila | null, filas: Fila[]) {
+  let ant = previa;
+  const nuevas = filas.filter((f) => !previa || f.medido_en > previa.medido_en).sort((a, b) => a.medido_en.localeCompare(b.medido_en));
+  let regar: number | null = null;
+  let riego: [number, number] | null = null;
+  for (const f of nuevas) {
+    if (ant) {
+      const a = porcentaje(ant.crudo), d = porcentaje(f.crudo);
+      if (a >= UMBRAL_REGAR && d < UMBRAL_REGAR) regar = d;
+      if (d - a >= 15) riego = [a, d];
+    }
+    ant = f;
+  }
+  if (riego) await avisar(`💧 Riego detectado: la humedad subió de ${riego[0]} % a ${riego[1]} %.
+https://monitor-albahaca.vercel.app`);
+  else if (regar !== null) await avisar(`🌿 Le toca agua: la humedad bajó a ${regar} %. Regá hoy.
+https://monitor-albahaca.vercel.app`);
 }
 
 export async function POST(req: Request) {
@@ -41,6 +65,11 @@ export async function POST(req: Request) {
     filas.push({ dispositivo, crudo, medido_en: new Date(medido_en * 1000).toISOString() });
   }
 
+  // Última lectura guardada antes de este lote, para detectar cambios y avisar una sola vez.
+  const { data: previa } = await supabase
+    .from("lecturas").select("crudo,medido_en").eq("dispositivo", dispositivo)
+    .order("medido_en", { ascending: false }).limit(1).maybeSingle();
+
   // Los duplicados (mismo dispositivo y hora) se ignoran: la placa reintenta lotes.
   const { error } = await supabase
     .from("lecturas")
@@ -49,6 +78,8 @@ export async function POST(req: Request) {
     console.error(error);
     return Response.json({ error: "servidor" }, { status: 500 });
   }
+  await avisarCambios(previa, filas);
+
   // La placa muestra estos textos en la OLED; si el cálculo falla, las lecturas ya están guardadas.
   const pantalla = await calcularEstado()
     .then((e) => ("pantalla" in e ? e.pantalla : null))
