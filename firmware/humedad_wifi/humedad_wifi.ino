@@ -29,6 +29,8 @@ constexpr uint32_t INTERVALO_MS = 15UL * 60 * 1000;
 constexpr int MUESTRAS = 9;                      // se usa la mediana
 constexpr int CAPACIDAD = 200;                   // lecturas pendientes (~2 días)
 constexpr int LOTE = 30;                         // lecturas por POST
+constexpr uint32_t SONDEO_MS = 5UL * 1000;       // cada cuánto mira si el sensor cambió de golpe
+constexpr int SALTO_CRUDO = 300;                 // ~18 %: cambio contra el último valor enviado que fuerza un ciclo
 constexpr uint32_t WDT_MS = 120UL * 1000;
 constexpr uint32_t SIN_ENVIO_REINICIO_MS = 3600UL * 1000;
 constexpr uint32_t VISTA_MS = 10UL * 1000;
@@ -45,6 +47,7 @@ RTC_NOINIT_ATTR Lectura buf[CAPACIDAD];
 
 Adafruit_SSD1306 oled(128, 64, &Wire, -1);
 int ultimoCrudo = -1;
+bool oledOk = false;
 bool wifiOk = false;
 String txtUltimo = "--", txtProximo = "--";
 uint32_t ultimoEnvioOk = 0, proximoCiclo = 0, despiertoHasta = 0;
@@ -194,7 +197,9 @@ void setup() {
   if (rtcMagic != MAGIC || cuenta > CAPACIDAD) { rtcMagic = MAGIC; cuenta = 0; }  // arranque en frío
 
   Wire.begin(PIN_SDA, PIN_SCL);
-  if (oled.begin(SSD1306_SWITCHCAPVCC, 0x3C)) oled.dim(true);  // brillo bajo contra el burn-in
+  Wire.beginTransmission(0x3C);  // begin() no avisa si no hay pantalla: se mira el ACK del bus
+  oledOk = Wire.endTransmission() == 0 && oled.begin(SSD1306_SWITCHCAPVCC, 0x3C);
+  if (oledOk) oled.dim(true);  // brillo bajo contra el burn-in
   else Serial.println("OLED no encontrada");
 
   ultimoEnvioOk = millis();
@@ -213,11 +218,18 @@ void loop() {
     while (digitalRead(PIN_BOTON) == LOW) { delay(10); esp_task_wdt_reset(); }
   }
 
+  // Riego (o sacar el sensor del agua): un salto grande adelanta el ciclo en vez de esperar 15 min.
+  static uint32_t proximoSondeo = 0;
+  if (ultimoCrudo >= 0 && (int32_t)(millis() - proximoSondeo) >= 0) {
+    proximoSondeo = millis() + SONDEO_MS;
+    if (abs(medir() - ultimoCrudo) >= SALTO_CRUDO) proximoCiclo = 0;
+  }
+
   if ((int32_t)(millis() - proximoCiclo) >= 0) ciclo();
 
   if (millis() - ultimoEnvioOk > SIN_ENVIO_REINICIO_MS) ESP.restart();  // las lecturas siguen en RTC
 
-  bool encendida = !esDeNoche() || (int32_t)(despiertoHasta - millis()) > 0;
+  bool encendida = oledOk && (!esDeNoche() || (int32_t)(despiertoHasta - millis()) > 0);
   static bool estabaEncendida = true;
   if (encendida != estabaEncendida) {
     oled.ssd1306_command(encendida ? SSD1306_DISPLAYON : SSD1306_DISPLAYOFF);
