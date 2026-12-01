@@ -1,8 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import { supabase } from "@/lib/supabase";
 import { calcularEstado } from "@/lib/estado";
-import { avisar } from "@/lib/telegram";
-import { porcentaje, UMBRAL_REGAR } from "@/lib/humedad";
 
 const MAX_LOTE = 50;
 const SIETE_DIAS = 7 * 24 * 3600;
@@ -19,24 +17,20 @@ function tokenValido(req: Request) {
 
 type Fila = { crudo: number; medido_en: string };
 
-/** Avisa por Telegram si la tierra pasó a "le toca agua" o si se detectó un riego. */
-async function avisarCambios(previa: Fila | null, filas: Fila[]) {
-  let ant = previa;
-  const nuevas = filas.filter((f) => !previa || f.medido_en > previa.medido_en).sort((a, b) => a.medido_en.localeCompare(b.medido_en));
-  let regar: number | null = null;
-  let riego: [number, number] | null = null;
-  for (const f of nuevas) {
-    if (ant) {
-      const a = porcentaje(ant.crudo), d = porcentaje(f.crudo);
-      if (a >= UMBRAL_REGAR && d < UMBRAL_REGAR) regar = d;
-      if (d - a >= 15) riego = [a, d];
-    }
-    ant = f;
-  }
-  if (riego) await avisar(`💧 Riego detectado: la humedad subió de ${riego[0]} % a ${riego[1]} %.
-https://monitor-albahaca.vercel.app`);
-  else if (regar !== null) await avisar(`🌿 Le toca agua: la humedad bajó a ${regar} %. Regá hoy.
-https://monitor-albahaca.vercel.app`);
+/**
+ * Manda el lote a n8n, que decide si avisar por Telegram ("le toca agua" o "riego detectado").
+ * Sin variables de entorno no hace nada; un fallo nunca rompe la API.
+ */
+async function avisarCambios(dispositivo: string, previa: Fila | null, filas: Fila[]) {
+  const url = process.env.N8N_WEBHOOK_URL;
+  const token = process.env.N8N_WEBHOOK_TOKEN;
+  if (!url || !token) return;
+  await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "albahaca-token": token },
+    body: JSON.stringify({ dispositivo, previa, lecturas: filas }),
+    signal: AbortSignal.timeout(4000),
+  }).catch((e) => console.error("n8n", e));
 }
 
 export async function POST(req: Request) {
@@ -78,7 +72,7 @@ export async function POST(req: Request) {
     console.error(error);
     return Response.json({ error: "servidor" }, { status: 500 });
   }
-  await avisarCambios(previa, filas);
+  await avisarCambios(dispositivo, previa, filas);
 
   // La placa muestra estos textos en la OLED; si el cálculo falla, las lecturas ya están guardadas.
   const pantalla = await calcularEstado()
